@@ -258,6 +258,30 @@ td.sum{white-space:normal;min-width:260px}
 .ticks li.no{color:var(--danger)}
 .ticks li.no a{color:inherit}
 #notes{width:100%;margin-top:6px;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical}
+.mine{padding:2px 12px 12px;display:grid;gap:8px}
+.mine input[type=search]{min-width:230px}
+.picks{display:flex;flex-wrap:wrap;gap:6px}
+.pick{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:2px 4px 2px 10px;font-size:13px;font-weight:600}
+.pick.down{border-color:var(--mark);background:var(--mark-soft)}
+.pick button{all:unset;cursor:pointer;padding:0 6px;color:var(--muted)}
+.mine-list{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13.5px}
+table.lev td{white-space:normal;vertical-align:top}
+table.lev td.r,table.lev td.nw{white-space:nowrap}
+table.lev tr.row{cursor:pointer}
+table.lev tr.row:hover td{background:var(--sunk)}
+table.lev .sid{font:700 14px/1.2 var(--display);letter-spacing:.05em;white-space:nowrap}
+table.lev > tbody > tr.row > td:first-child{min-width:210px}
+table.lev .story{font-size:12.5px;color:var(--muted);max-width:44ch}
+table.lev .plus{color:var(--accent);font-weight:700}
+table.lev .minus{color:var(--danger);font-weight:700}
+.levscroll{container-type:inline-size}
+.levd{padding:12px;display:grid;gap:10px;position:sticky;left:0;width:100cqw;max-width:100cqw}
+.levd p{font-size:13.5px;max-width:100ch}
+.levd .cards{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.levd .card td{white-space:nowrap}
+.levd .card td.nm{white-space:normal}
+.levd .card td.up{color:var(--accent);font-weight:700}
+.levd .card td.dn{color:var(--danger);font-weight:700}
 </style>
 </head>
 <body>
@@ -313,6 +337,7 @@ td.sum{white-space:normal;min-width:260px}
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-players" aria-controls="view-players" aria-selected="true">Players<span class="count" id="nPlayers"></span></button>
       <button role="tab" id="tab-lineups" aria-controls="view-lineups" aria-selected="false">Lineups<span class="count" id="nLineups">0</span></button>
+      <button role="tab" id="tab-leverage" aria-controls="view-leverage" aria-selected="false">Leverage<span class="count" id="nLeverage" hidden></span></button>
       <button role="tab" id="tab-saved" aria-controls="view-saved" aria-selected="false">Saved<span class="count" id="nSaved">0</span></button>
     </div>
 
@@ -374,8 +399,47 @@ td.sum{white-space:normal;min-width:260px}
       </div>
     </section>
 
+    <section class="view" id="view-leverage" role="tabpanel" aria-labelledby="tab-leverage" hidden>
+      <p class="level"><b>Leverage builds: lineups a projection ranking never shows you.</b> For every game script on the slate (a passing game hitting its ceiling, a shootout, the back on the other side of a popular one) this builds the best lineup around that outcome first, then scores it against a popular build <i>under that same script</i>. You see what each one gives up at baseline and what it gains if its story happens. Scenario scores put the script's core players at their ceilings and everyone else at baseline. They are added-up assumptions, not odds.</p>
+      <div class="files">
+        <label class="small" for="chalkAt">A popular player is one owned at least</label><input id="chalkAt" type="number" min="1" max="100" step="1" value="20" style="width:66px"><span class="small">%</span>
+        <label class="small" for="levField" style="margin-left:8px">Contest</label><select id="levField"><option value="top">Top-heavy tournament</option><option value="flat">Single entry or flatter payouts</option></select>
+        <button class="btn primary" id="levRun" type="button">Find leverage builds</button>
+        <p class="status" id="levStatus" role="status"></p>
+      </div>
+      <details class="expo" id="levMine"><summary>Add your own script <span class="muted small" id="levMineCount"></span></summary>
+        <div class="mine">
+          <p class="small muted">Name the players who hit their ceilings together in one game, and, if the same script sinks a popular player, name him too. The page builds the best lineup around it and scores it like the others.</p>
+          <div class="bar"><label class="small" for="mineCore">Hit together</label><input id="mineCore" type="search" list="playerList" placeholder="Type a player, press Enter" autocomplete="off"><span class="picks" id="mineCorePicks"></span></div>
+          <div class="bar"><label class="small" for="mineDown">Popular player who fails</label><input id="mineDown" type="search" list="playerList" placeholder="Optional" autocomplete="off"><span class="picks" id="mineDownPicks"></span></div>
+          <div class="bar"><button class="btn" id="mineAdd" type="button">Add this script</button><span class="status" id="mineStatus" role="status"></span></div>
+          <ul class="mine-list" id="mineList"></ul>
+          <datalist id="playerList"></datalist>
+        </div>
+      </details>
+      <div id="levEmpty" class="empty">Press <b>Find leverage builds</b>. It takes a few seconds and uses your current projections, ceilings, ownership, locks and exclusions.</div>
+      <div id="levBody" hidden>
+        <div class="summary" id="levSummary"></div>
+        <p class="status warn" id="levStale" hidden>You changed players or settings after this run. Run it again to refresh.</p>
+        <div class="bar">
+          <label class="small">Show <select id="levShow"><option value="pass">Eligible and for your review</option><option value="all">Every script</option></select></label>
+          <label class="small">Sort by <select id="levSort"><option value="edge">Edge in its script</option><option value="cost">Lowest baseline cost</option><option value="score">Scenario score</option></select></label>
+          <span class="grow"></span>
+          <button class="btn primary" id="levSave" type="button">Save eligible builds</button>
+          <button class="btn" id="levCsv" type="button">Download review rows</button>
+        </div>
+        <div class="scroll levscroll"><table class="lev">
+          <thead><tr><th scope="col">Script</th><th scope="col">Bets against</th><th scope="col" class="r" title="Best-projection lineup minus this lineup, at baseline projections">Gives up</th>
+            <th scope="col" class="r" title="This lineup's score if its script happens">If it hits</th><th scope="col" class="r" title="The comparison lineup's score under the same script">Popular build</th>
+            <th scope="col" class="r" title="This lineup minus the comparison lineup, both scored under the same script">Edge</th><th scope="col" class="r" title="The same edge when the script only half happens">Half as strong</th>
+            <th scope="col">Decision</th><th scope="col"></th></tr></thead>
+          <tbody id="levRows"></tbody></table></div>
+        <p class="small muted" style="margin-top:10px;max-width:95ch">How the decision is made: a build is <b>eligible</b> when its edge under its own script is at least what it gives up at baseline, and some edge is left when the script only half happens (for single entry or flatter payouts, the half-strength edge must still cover the cost). Giving up more than 20 points always comes to you first. Whether the score is high enough to win your contest, and whether the script is believable football, are still your call or your AI's.</p>
+      </div>
+    </section>
+
     <section class="view" id="view-saved" role="tabpanel" aria-labelledby="tab-saved" hidden>
-      <p class="level"><b>Keep building. Only your best lineups stay.</b> Every build is compared with what is already here, and the highest projections are kept, on this device. Cash builds and tournament builds are ranked separately, so stacked tournament lineups are not pushed out by unstacked cash ones. <a href="lineup-setup/">Lineup Setup</a> reads this list.</p>
+      <p class="level"><b>Keep building. Only your best lineups stay.</b> Every build is compared with what is already here, and the highest projections are kept, on this device. Cash builds and tournament builds are ranked separately, so stacked tournament lineups are not pushed out by unstacked cash ones. Builds you save from the Leverage tab stay whatever their projection. <a href="lineup-setup/">Lineup Setup</a> reads this list.</p>
       <div class="bar"><label class="small" for="keepBest">Keep the best</label><input id="keepBest" type="number" min="1" max="1000" step="1" style="width:80px"><span class="small">of each type</span>
         <span class="small muted" id="savedLine"></span><span class="grow"></span>
         <a class="btn primary" href="lineup-setup/">Go to Lineup Setup</a><a class="btn" href="critique/">Critique my lineups</a><button class="btn quiet" id="clearSaved" type="button">Clear all</button></div>
@@ -398,6 +462,7 @@ td.sum{white-space:normal;min-width:260px}
     <dt>Is anything uploaded?</dt><dd>No. The optimizer runs on your device. Your projections and lineups stay in your browser.</dd>
     <dt>Which contests does it support?</dt><dd>DraftKings NFL Classic: one quarterback, two running backs, three wide receivers, one tight end, one flex and one defense under a $50,000 salary cap.</dd>
     <dt>How does it choose lineups?</dt><dd>It ranks complete nine-player lineups by total projected points, less any ownership lean you set. It does not estimate floors, ceilings or win odds, because point projections alone do not support them.</dd>
+    <dt>What is a leverage build?</dt><dd>A tournament lineup built around one game script, such as a passing game hitting its ceiling, instead of around the highest projection. The Leverage tab builds one for every script on the slate, then shows what each gives up at baseline and what it gains over a popular lineup if its script happens. The scores are ceilings and projections added up, not odds.</dd>
     <dt>How do I get lineups into my DraftKings contests?</dt><dd>Use <a href="lineup-setup/">Lineup Setup</a>. Add your DraftKings entries file and it combines your contests, the lineups you built here, and a playbook of instructions into one document to hand to an AI, which sends back your upload file.</dd>
   </dl>
 </section>
@@ -808,6 +873,229 @@ function optimize(players, rules, emit) {
   return {lineups, limited, approximate, poolSize: all.length};
 }
 
+/* Leverage builds (playbook Rule 049). Generates one constrained lineup per game script BEFORE any ranking on
+   projection, then scores the candidate, the best-projection benchmark and a chalk comparator under the SAME script.
+   Calls optimize(), so both functions ship to the Web Worker together.
+   Scenario scores are deterministic: the script's core players at their ceilings, everyone else at baseline. They are
+   not odds and not a simulation (playbook model level D, Rule 046 limited scenario evaluation). */
+function leverage(players, opts, emit) {
+  const REVIEW = opts.review || 20;          // baseline cost above this needs the owner's review (Rule 049.6)
+  const live = players.filter(p => p.action !== 'out' && Number(p.projection) > 0 &&
+    !(p.action !== 'lock' && p.cap != null && p.cap !== '' && Number(p.cap) <= 0));
+  const by = new Map(live.map(p => [p.id, p]));
+  const base = p => Number(p.projection);
+  const userLocks = live.filter(p => p.action === 'lock');
+  const SIZE = {QB: 1, RB: 3, WR: 4, TE: 2, DST: 1};
+  const last = p => p.pos === 'DST' ? p.team : p.name.split(' ').filter(w => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).pop().toUpperCase().replace(/[^A-Z]/g, '');
+  const cache = new Map();
+  let runs = 0;
+
+  // The best-projection legal lineup that holds every player in `locks` and none in `outs`, under the owner's own locks and exclusions.
+  function solve(locks, outs) {
+    const key = [...locks].sort().join(',') + '|' + [...outs].sort().join(',');
+    if (cache.has(key)) return cache.get(key);
+    let result;
+    const clash = userLocks.find(p => outs.has(p.id));
+    const gone = [...locks].find(id => !by.has(id));
+    if (clash) result = {ids: null, why: 'your lock on ' + clash.name + ' conflicts with this script'};
+    else if (gone) result = {ids: null, why: 'a required player is out or has no projection'};
+    else {
+      const input = live.map(p => ({id: p.id, pos: p.pos, team: p.team, game: p.game, start: p.start, salary: p.salary, projection: p.projection,
+        ownership: p.ownership, action: locks.has(p.id) ? 'lock' : outs.has(p.id) ? 'out' : p.action, cap: null}));
+      const found = optimize(input, {count: 1, stack: 0, bring: 0, minimum: opts.minimum || 0, differences: 1, exposure: 100, ownershipWeight: 0, nodeLimit: opts.nodeLimit}, () => {});
+      runs++;
+      if (found.lineups.length) result = {ids: found.lineups[0].ids, proven: found.lineups[0].proven};
+      else {
+        const held = live.filter(p => locks.has(p.id) || p.action === 'lock');
+        const over = Object.keys(SIZE).find(pos => held.filter(p => p.pos === pos).length > SIZE[pos]);
+        const cost = held.reduce((sum, p) => sum + p.salary, 0);
+        result = {ids: null, why: found.limited ? 'the search ran out of time' : over ? 'too many ' + over + 's are required for one roster' :
+          cost > 50000 ? 'the required players cost more than $50,000' : held.filter(p => p.pos !== 'QB' && p.pos !== 'DST').length > 7 ? 'too many runners and pass catchers are required' :
+          'no legal lineup holds the required players' + (opts.minimum ? ' at the minimum salary' : '')};
+      }
+    }
+    cache.set(key, result);
+    return result;
+  }
+  const total = (ids, score) => ids.reduce((sum, id) => sum + score(by.get(id)), 0);
+  const round = n => Math.round(n * 100) / 100;
+  const known = p => p.ownership != null && p.ownership !== '';
+
+  // 1. Median benchmark: the best full-lineup projection on the same pool under the same hard constraints.
+  const benchmark = solve(new Set(), new Set());
+  if (!benchmark.ids) return {bench: null, why: benchmark.why, rows: [], runs, chalk: [], hasOwn: false};
+  const benchBase = total(benchmark.ids, base);
+
+  // 2. Enumerate scripts before any projection cutoff.
+  const teams = new Map();
+  for (const p of live) { if (!teams.has(p.team)) teams.set(p.team, []); teams.get(p.team).push(p); }
+  const others = p => live.filter(q => q.game === p.game && q.team !== p.team);
+  const topBy = (list, value, n) => list.slice().sort((a, b) => value(b) - value(a) || b.salary - a.salary).slice(0, n);
+  const hasOwn = live.some(known);
+  const chalk = hasOwn ? live.filter(p => known(p) && Number(p.ownership) >= opts.chalkAt && p.pos !== 'DST') : [];
+  const ownedQbs = topBy(live.filter(p => p.pos === 'QB' && known(p)), p => Number(p.ownership), 99);
+  // The popular quarterback stack a passing script is compared with: the most-owned QB on another team plus his most-owned pass catcher.
+  function popularStack(notTeam) {
+    const qb = ownedQbs.find(p => p.team !== notTeam);
+    if (!qb) return [];
+    const mate = topBy((teams.get(qb.team) || []).filter(p => (p.pos === 'WR' || p.pos === 'TE') && known(p)), p => Number(p.ownership), 1)[0];
+    return mate ? [qb.id, mate.id] : [qb.id];
+  }
+  const names = ids => ids.map(id => by.get(id).name).join(' + ');
+  const scenarios = [];
+  for (const [team, list] of teams) {
+    const qb = topBy(list.filter(p => p.pos === 'QB'), base, 1)[0];
+    const catchers = topBy(list.filter(p => p.pos === 'WR' || p.pos === 'TE'), p => p.ceiling, 3);
+    if (!qb || catchers.length < 2) continue;
+    const opp = others(qb);
+    const oppDst = opp.filter(p => p.pos === 'DST').map(p => p.id), ownDst = list.filter(p => p.pos === 'DST').map(p => p.id);
+    const pairs = [];
+    for (let i = 0; i < catchers.length; i++) for (let j = i + 1; j < catchers.length; j++) pairs.push([catchers[i], catchers[j]]);
+    const target = popularStack(team);
+    for (const [a, b] of pairs) {
+      scenarios.push({family: team + '-PASS', kind: 'pass', core: [qb.id, a.id, b.id], fades: oppDst, target, sink: [], down: [],
+        story: team + ' passing game hits its ceiling: ' + qb.name + ' to ' + a.name + ' and ' + b.name + ' for multiple touchdowns.',
+        breaks: 'A run-heavy or low-scoring ' + team + ' game, or the touchdowns going to other ' + team + ' players.'});
+      for (const back of topBy(opp.filter(p => p.pos === 'RB' || p.pos === 'WR' || p.pos === 'TE'), p => p.ceiling, 2)) {
+        scenarios.push({family: team + '-SHOOTOUT', kind: 'shootout', core: [qb.id, a.id, b.id, back.id], fades: [...oppDst, ...ownDst], target, sink: [], down: [],
+          story: qb.game + ' turns into a shootout: ' + qb.name + ' to ' + a.name + ' and ' + b.name + ', with ' + back.name + ' answering for ' + back.team + '.',
+          breaks: 'One side falls behind and stops scoring, or the game stays low-scoring.'});
+      }
+    }
+    // A popular running back's own passing game taking his touchdowns: a different touchdown distribution.
+    for (const c of chalk.filter(p => p.pos === 'RB' && p.team === team)) {
+      const [a, b] = pairs[0];
+      scenarios.push({family: team + '-AIR-OVER-' + last(c), kind: 'air', core: [qb.id, a.id, b.id], fades: [c.id, ...oppDst], target: [c.id], sink: [c.id], down: [],
+        story: team + ' scores through the air: ' + qb.name + ' to ' + a.name + ' and ' + b.name + ' take the touchdowns that ' + c.name + ' (' + c.ownership + '% owned) is projected for.',
+        breaks: c.name + ' still gets the goal-line work, or ' + team + ' plays from ahead and runs.'});
+    }
+  }
+  // The back on the other side of a popular running back's game: an opponent-led script.
+  for (const c of chalk.filter(p => p.pos === 'RB')) {
+    const rival = topBy(others(c).filter(p => p.pos === 'RB'), p => p.ceiling, 1)[0];
+    if (!rival || (known(rival) && Number(rival.ownership) >= Number(c.ownership))) continue;
+    scenarios.push({family: rival.team + '-RB-OVER-' + last(c), kind: 'rb', core: [rival.id], fades: [c.id], target: [c.id], sink: [c.id], down: [],
+      story: rival.team + ' leads ' + c.game + ' and ' + rival.name + ' piles up carries and touchdowns on the other side of the game from ' + c.name + ' (' + c.ownership + '% owned).',
+      breaks: 'Both backs can score well in the same game. This only gains on ' + c.name + ' if ' + c.team + ' trails and he loses rushing volume.'});
+  }
+  for (const [i, custom] of (opts.custom || []).entries()) {
+    const core = custom.core.filter(id => by.has(id)), down = custom.down.filter(id => by.has(id) && !core.includes(id));
+    scenarios.push({family: 'MY-' + (i + 1), kind: 'custom', custom: i, core, fades: down, target: down, sink: [], down,
+      missing: custom.core.length + custom.down.length - core.length - down.length,
+      story: 'Your script: ' + (core.length ? names(core) + ' hit their ceilings together' : 'no usable core players') + (down.length ? ' while ' + names(down) + ' fail' + (down.length > 1 ? '' : 's') + '.' : '.'),
+      breaks: 'You named this script. Say what football outcome links these players before relying on it.'});
+  }
+
+  // 3-5. Build each scenario's lineup, then score candidate, comparator and benchmark with one shared set of player scores.
+  function evaluate(sc) {
+    const row = {family: sc.family, kind: sc.kind, custom: sc.custom, story: sc.story, breaks: sc.breaks, core: sc.core, fades: sc.fades, target: sc.target,
+      benchIds: benchmark.ids, bench: round(benchBase), notes: [], status: 'ok'};
+    const core = sc.core.map(id => by.get(id));
+    if (!core.length) { row.status = 'infeasible'; row.why = 'none of the core players are in the pool with a projection'; return row; }
+    if (sc.missing) row.notes.push(sc.missing + ' of the players you named are out, unprojected or not on this slate and were left off.');
+    const cand = solve(new Set(sc.core), new Set(sc.fades));
+    if (!cand.ids) { row.status = 'infeasible'; row.why = cand.why; return row; }
+    row.ids = cand.ids; row.proven = cand.proven;
+    row.base = round(total(cand.ids, base));
+    row.cost = round(benchBase - row.base);
+    row.salary = cand.ids.reduce((sum, id) => sum + by.get(id).salary, 0);
+    row.coreOwn = sc.core.map(id => by.get(id).ownership ?? null);
+    row.targetOwn = sc.target.map(id => by.get(id).ownership ?? null);
+
+    // Leverage type (Rule 044). Same-game opponents alone are never called direct (Test 16).
+    const sameGame = sc.target.some(id => by.get(id).game === core[0].game);
+    // A passing script built on a quarterback at least as popular as the one it is compared with is the field's bet, not leverage.
+    const popular = (sc.kind === 'pass' || sc.kind === 'shootout') && sc.target.length && known(core[0]) && Number(core[0].ownership) >= Number(by.get(sc.target[0]).ownership);
+    row.type = sc.down.length ? 'direct' : !sc.target.length ? 'differentiation' : popular ? 'popular' : sameGame ? 'conditional' : 'differentiation';
+
+    // A scenario score needs a real ceiling for every core player and one game that links them (Rule 049.8, Test 19).
+    const noCeiling = core.filter(p => !p.ceilingSet), noFloor = [...sc.down, ...sc.sink].map(id => by.get(id)).filter(p => !p.floorSet);
+    const games = new Set(core.map(p => p.game));
+    if (games.size > 1) { row.status = 'unscored'; row.why = 'the core players are in ' + games.size + ' different games, so these are independent ceilings, not one script. Make one scenario per game'; }
+    else if (noCeiling.length) { row.status = 'unscored'; row.why = 'no ceiling has been entered for ' + noCeiling.map(p => p.name).join(', ') + ' (the default of 50% above projection is a placeholder, not evidence)'; }
+    else if (sc.down.some(id => !by.get(id).floorSet)) { row.status = 'unscored'; row.why = 'no floor has been entered for ' + sc.down.map(id => by.get(id)).filter(p => !p.floorSet).map(p => p.name).join(', '); }
+    const comp = sc.target.length ? solve(new Set(sc.target), new Set()) : {ids: null, why: 'no ownership data names a popular build to compare with'};
+    row.compIds = comp.ids; row.compWhy = comp.ids ? '' : comp.why;
+    row.versus = comp.ids ? 'chalk' : 'benchmark';
+    if (comp.ids) row.compBase = round(total(comp.ids, base));
+    if (row.status !== 'ok') return row;
+
+    // Shared-script scores. Core players at ceiling; a failing chalk player at floor only when the script says so.
+    const up = new Map(core.map(p => [p.id, p.ceiling]));
+    // Coherence (Test 17): a quarterback's pass catchers cannot grow faster than he does. If the stacked ceilings ask for
+    // more receiving production than the quarterback's own ceiling supports, scale them down to what fits and say so.
+    for (const qb of core.filter(p => p.pos === 'QB')) {
+      const mates = (teams.get(qb.team) || []).filter(p => p.pos === 'WR' || p.pos === 'TE');
+      const stacked = mates.filter(p => up.has(p.id));
+      if (!stacked.length) continue;
+      const supported = mates.reduce((sum, p) => sum + base(p), 0) * qb.ceiling / base(qb);
+      const asked = mates.reduce((sum, p) => sum + (up.has(p.id) ? p.ceiling : base(p)), 0);
+      if (asked > supported + 1e-9) {
+        const gain = stacked.reduce((sum, p) => sum + p.ceiling - base(p), 0);
+        const fit = Math.max(0, Math.min(1, (supported - mates.reduce((sum, p) => sum + base(p), 0)) / gain));
+        for (const p of stacked) up.set(p.id, base(p) + (p.ceiling - base(p)) * fit);
+        row.repaired = {asked: round(asked), supported: round(supported), to: stacked.map(p => p.name + ' ' + round(up.get(p.id)))};
+        row.notes.push('Repaired (Test 17): ' + stacked.map(p => p.name).join(' and ') + ' at their ceilings need ' + round(asked) + ' receiving points from ' + qb.team +
+          ', but ' + qb.name + '\'s ceiling supports ' + round(supported) + '. Their scenario scores were scaled to fit: ' + row.repaired.to.join(', ') + '.');
+      }
+    }
+    const scorer = (strength, sinking) => p => up.has(p.id) ? base(p) + (up.get(p.id) - base(p)) * strength :
+      sc.down.includes(p.id) || (sinking && sc.sink.includes(p.id)) ? base(p) + (p.floor - base(p)) * strength : base(p);
+    const versus = comp.ids || benchmark.ids;
+    const full = scorer(1, false), half = scorer(.5, false);
+    row.score = round(total(cand.ids, full));
+    row.benchScore = round(total(benchmark.ids, full));
+    row.edgeBench = round(row.score - row.benchScore);
+    if (comp.ids) { row.compScore = round(total(comp.ids, full)); row.edgeChalk = round(row.score - row.compScore); }
+    row.edge = comp.ids ? row.edgeChalk : row.edgeBench;
+    row.half = round(total(cand.ids, half) - total(versus, half));
+    if (sc.sink.length && comp.ids && !noFloor.length) {
+      row.sinkEdge = round(total(cand.ids, scorer(1, true)) - total(comp.ids, scorer(1, true)));
+      row.sinkHalf = round(total(cand.ids, scorer(.5, true)) - total(comp.ids, scorer(.5, true)));
+    }
+    // Test 19: one score per player id, used for every lineup that holds him.
+    row.scores = Object.fromEntries([...new Set([...cand.ids, ...versus, ...benchmark.ids])].map(id => [id, round(full(by.get(id)))]));
+
+    // Decision gate (Rule 049.5-6). "Materially" is defined here as: the script edge is at least the baseline cost.
+    const need = opts.flat ? row.half >= row.cost : row.half > 0;
+    const fail = (rule, text, observed, expected) => { row.fail = {scenario: sc.family, rule, text, observed, expected}; };
+    if (row.type === 'popular') { row.decision = 'popular'; fail('044', core[0].name + ' is at least as popular as the quarterback this is compared with, so stacking him is the field\'s bet, not leverage.', core[0].ownership + '% owned', 'below ' + by.get(sc.target[0]).ownership + '%'); }
+    else if (row.edge <= 0) { row.decision = 'reject'; fail('049.5', 'No edge over the ' + row.versus + ' build even when its own script happens.', row.edge, 'above 0'); }
+    else if (row.edge < row.cost) { row.decision = 'thin'; fail('049.6', 'It gives up more at baseline than it gains when its script happens.', 'edge ' + row.edge, 'at least the cost of ' + row.cost); }
+    else if (!need) { row.decision = 'fragile'; fail('049.6', opts.flat ? 'For single entry or flatter payouts the edge must still cover the cost when the script only half happens.' : 'The edge disappears when the script only half happens.', 'half-strength edge ' + row.half, opts.flat ? 'at least ' + row.cost : 'above 0'); }
+    else if (row.cost > REVIEW) { row.decision = 'review'; fail('049.6', 'Baseline cost is above ' + REVIEW + ' points. It needs your explicit review before any entry uses it.', 'cost ' + row.cost, 'at most ' + REVIEW); }
+    else row.decision = 'eligible';
+    return row;
+  }
+
+  const rows = [];
+  scenarios.forEach((sc, index) => { rows.push(evaluate(sc)); emit({done: index + 1, total: scenarios.length}); });
+
+  // Keep, per script, the scenario-efficient build and the median-efficient build when they differ (Rule 049.3).
+  const rank = {eligible: 0, review: 1, fragile: 2, thin: 3, popular: 4, reject: 5};
+  const families = new Map();
+  for (const row of rows) { if (!families.has(row.family)) families.set(row.family, []); families.get(row.family).push(row); }
+  const kept = [];
+  for (const [family, list] of families) {
+    const scored = list.filter(r => r.status === 'ok');
+    if (scored.length) {
+      const bestScript = scored.slice().sort((a, b) => rank[a.decision] - rank[b.decision] || b.edge - a.edge || a.cost - b.cost)[0];
+      const bestMedian = scored.slice().sort((a, b) => a.cost - b.cost || b.edge - a.edge)[0];
+      bestScript.pick = bestScript === bestMedian ? 'both' : 'script';
+      kept.push(bestScript);
+      if (bestMedian !== bestScript && bestMedian.ids.join() !== bestScript.ids.join()) { bestMedian.pick = 'median'; kept.push(bestMedian); }
+    } else {
+      const built = list.filter(r => r.ids).sort((a, b) => a.cost - b.cost)[0];
+      kept.push(built || list[0]);
+    }
+    const variants = list.length;
+    for (const row of kept.filter(r => r.family === family)) row.variants = variants;
+  }
+  for (const row of kept) row.id = row.family + (row.pick === 'median' ? '-MEDIAN' : '');
+  return {bench: {ids: benchmark.ids, base: round(benchBase), proven: benchmark.proven}, rows: kept, runs, scenarios: scenarios.length,
+    chalk: chalk.map(p => p.id), hasOwn, review: REVIEW};
+}
+
 function lineupsCsv(lineups) {
   return [SLOTS.join(','), ...lineups.map(lineup => lineup.ids.join(','))].join('\r\n') + '\r\n';
 }
@@ -1071,27 +1359,31 @@ function setKeepCount(n) { try { localStorage.setItem('dfs-optimizer:keep', Stri
 const poolValue = ids => usable(ids) ? describe(ids).projection : -1;
 // Keep only the best `keepCount()` lineups of each type, ranked on today's projections.
 function trimPool(list) {
-  const keep = keepCount(), out = [];
+  // Leverage builds (item.lev) are kept whatever their projection, so a distinct script is never pushed out by higher-projection chalk.
+  const keep = keepCount(), out = list.filter(item => item.lev).slice(-keep);
   for (const kind of ['cash', 'gpp']) {
-    out.push(...list.filter(item => (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
+    out.push(...list.filter(item => !item.lev && (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
       .map(item => ({item, value: poolValue(item.ids)})).sort((a, b) => b.value - a.value).slice(0, keep).map(row => row.item));
   }
   return out;
 }
-function addToPool(lineups, kind) {
+// stamps (optional, one per lineup): the leverage review row a lineup was built from.
+function addToPool(lineups, kind, stamps) {
   const before = loadPool();
-  const seen = new Set(before.map(item => lineupKey(item.ids)));
+  const seen = new Map(before.map(item => [lineupKey(item.ids), item]));
   const fresh = [];
-  for (const ids of lineups) {
-    const key = lineupKey(ids);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    fresh.push({ids, kind});
-  }
+  let tagged = 0;
+  lineups.forEach((ids, i) => {
+    const key = lineupKey(ids), stamp = stamps && stamps[i];
+    if (seen.has(key)) { if (stamp && !seen.get(key).lev) { seen.get(key).lev = stamp; tagged++; } return; }
+    const item = stamp ? {ids, kind, lev: stamp} : {ids, kind};
+    seen.set(key, item);
+    fresh.push(item);
+  });
   const after = trimPool([...before, ...fresh]);
   savePool(after);
   const kept = new Set(after.map(item => lineupKey(item.ids)));
-  return {added: fresh.filter(item => kept.has(lineupKey(item.ids))).length, offered: fresh.length, total: after.length,
+  return {added: fresh.filter(item => kept.has(lineupKey(item.ids))).length + tagged, offered: fresh.length + tagged, total: after.length,
     bumped: before.filter(item => !kept.has(lineupKey(item.ids))).length};
 }
 // A saved lineup is usable when every player is still in the pool, projected, not ruled out, and under the cap.
@@ -1203,12 +1495,12 @@ function renderSlate() {
 }
 function showTab(name) {
   view.tab = name;
-  for (const tab of ['players', 'lineups', 'saved']) {
+  for (const tab of ['players', 'lineups', 'leverage', 'saved']) {
     $('tab-' + tab).setAttribute('aria-selected', String(tab === name));
     $('view-' + tab).hidden = tab !== name;
   }
 }
-for (const tab of ['players', 'lineups', 'saved']) $('tab-' + tab).onclick = () => showTab(tab);
+for (const tab of ['players', 'lineups', 'leverage', 'saved']) $('tab-' + tab).onclick = () => showTab(tab);
 
 /* --- players --- */
 const baseOf = id => baseline.find(p => p.id === id);
@@ -1264,6 +1556,8 @@ function changed() {
   renderSlate();
   if (results.length) { $('stale').hidden = false; renderLineups(); }
   renderSaved();
+  levStale();
+  renderLeverage();
 }
 $('pool').addEventListener('click', event => {
   const button = event.target.closest('.act button');
@@ -1327,6 +1621,7 @@ $('dkFile').onchange = async event => {
     const dk = readDraftKings(await file.text());
     const carried = adoptDraftKings(dk);
     results = [];
+    lev = null;
     let message = 'Loaded ' + dk.players.length + ' players from ' + file.name + '. ' + (carried.fresh ? 'This is a new slate, so it starts with no projections. ' : '') + carried.projected + ' have a projection' + (carried.viaName ? ' (' + carried.viaName + ' matched by name)' : '') + '.';
     if (dk.skipped) message += ' Skipped ' + dk.skipped + ' rows for games that are closed or unreadable.';
     if (dk.entries) message += ' This file also holds ' + dk.entries.length + ' contest entries. Use Lineup Setup to fill them.';
@@ -1467,6 +1762,235 @@ $('sort').onchange = renderLineups;
 $('saveLineups').onclick = () => download(lineupsCsv(sorted()), 'draftkings-lineups.csv', 'text/csv');
 $('copyLineups').onclick = () => copy(lineupsCsv(sorted()), 'Lineups');
 
+/* --- leverage builds (playbook Rule 049) --- */
+const levPlayers = () => players.map(p => ({id: p.id, name: p.name, pos: p.pos, team: p.team, opp: p.opp, game: p.game, start: p.start, salary: p.salary,
+  projection: Number(p.projection) > 0 ? p.projection : '', ownership: p.ownership, action: p.action, cap: p.cap,
+  floor: Number(floorOf(p)) || 0, ceiling: Number(ceilOf(p)) || 0, floorSet: p.floor != null, ceilingSet: p.ceiling != null}));
+function runLeverage(opts, onProgress) {
+  const payload = {opts, players: levPlayers()};
+  let worker = null, stop = () => {};
+  const promise = new Promise((resolve, reject) => {
+    const inline = () => setTimeout(() => resolve(leverage(payload.players, payload.opts, () => {})), 30);
+    try {
+      const url = URL.createObjectURL(new Blob([optimize.toString(), '\n', leverage.toString(),
+        '\nself.onmessage = e => self.postMessage({result: leverage(e.data.players, e.data.opts, progress => self.postMessage({progress}))});'], {type: 'text/javascript'}));
+      worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      worker.onmessage = ({data}) => {
+        if (data.progress) return onProgress(data.progress);
+        worker.terminate();
+        resolve(data.result);
+      };
+      worker.onerror = () => { worker = null; inline(); };
+      worker.postMessage(payload);
+    } catch { inline(); }
+    stop = () => { if (worker) worker.terminate(); reject(Error('stopped')); };
+  });
+  return {promise, stop: () => stop()};
+}
+let lev = null, levRunning = null, levOpen = new Set();
+const scriptsKey = () => 'dfs-optimizer:scripts:' + slate.name;
+function loadScripts() {
+  try { const list = JSON.parse(localStorage.getItem(scriptsKey()) || '[]'); return Array.isArray(list) ? list.filter(s => s && Array.isArray(s.core) && Array.isArray(s.down)) : []; } catch { return []; }
+}
+function saveScripts(list) { try { localStorage.setItem(scriptsKey(), JSON.stringify(list)); } catch {} }
+const draft = {core: [], down: []};
+const tag = p => p.name + ' (' + p.pos + ', ' + p.team + ')';
+const nameOf = id => (byId.get(id) || {name: 'someone no longer on the slate'}).name;
+function renderMine() {
+  $('playerList').innerHTML = players.filter(p => Number(p.projection) > 0).map(p => '<option value="' + esc(tag(p)) + '">').join('');
+  for (const key of ['core', 'down']) {
+    $(key === 'core' ? 'mineCorePicks' : 'mineDownPicks').innerHTML = draft[key].map(id => '<span class="pick' + (key === 'down' ? ' down' : '') + '">' + esc(nameOf(id)) +
+      '<button type="button" data-key="' + key + '" data-id="' + id + '" aria-label="Remove ' + esc(nameOf(id)) + '">×</button></span>').join('');
+  }
+  const list = loadScripts();
+  $('levMineCount').textContent = list.length ? '(' + list.length + ' added)' : '';
+  $('mineList').innerHTML = list.map((s, i) => '<li><b>MY-' + (i + 1) + '</b> ' + esc(s.core.map(nameOf).join(' + ')) + (s.down.length ? ' <span class="muted">while</span> ' + esc(s.down.map(nameOf).join(', ')) + ' <span class="muted">fails</span>' : '') +
+    ' <button class="linebtn" type="button" data-script="' + i + '">Remove</button></li>').join('');
+}
+function pickPlayer(key, input) {
+  const text = input.value.trim().toLowerCase();
+  if (!text) return;
+  const pool = players.filter(p => Number(p.projection) > 0);
+  const p = pool.find(q => tag(q).toLowerCase() === text) || pool.find(q => q.name.toLowerCase() === text) || (pool.filter(q => q.name.toLowerCase().includes(text)).length === 1 ? pool.find(q => q.name.toLowerCase().includes(text)) : null);
+  if (!p) { $('mineStatus').textContent = 'Pick a player from the list.'; $('mineStatus').className = 'status warn'; return; }
+  $('mineStatus').textContent = '';
+  for (const k of ['core', 'down']) draft[k] = draft[k].filter(id => id !== p.id);
+  draft[key].push(p.id);
+  input.value = '';
+  renderMine();
+}
+for (const [key, id] of [['core', 'mineCore'], ['down', 'mineDown']]) {
+  $(id).addEventListener('change', event => pickPlayer(key, event.target));
+  $(id).addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); pickPlayer(key, event.target); } });
+}
+$('levMine').addEventListener('click', event => {
+  const chip = event.target.closest('[data-key]'), script = event.target.closest('[data-script]');
+  if (chip) { draft[chip.dataset.key] = draft[chip.dataset.key].filter(id => id !== chip.dataset.id); renderMine(); }
+  if (script) { const list = loadScripts(); list.splice(Number(script.dataset.script), 1); saveScripts(list); renderMine(); levStale(); }
+});
+$('mineAdd').onclick = () => {
+  const status = $('mineStatus');
+  status.className = 'status warn';
+  if (!draft.core.length) { status.textContent = 'Add at least one player who hits his ceiling.'; return; }
+  const games = new Set(draft.core.map(id => byId.get(id).game));
+  if (games.size > 1) { status.textContent = 'Those players are in ' + games.size + ' different games. One script is one game, so add a separate script for each.'; return; }
+  const list = loadScripts();
+  list.push({core: draft.core.slice(), down: draft.down.slice()});
+  saveScripts(list);
+  draft.core = []; draft.down = [];
+  status.className = 'status';
+  status.textContent = 'Added. Press Find leverage builds to score it.';
+  renderMine();
+  levStale();
+};
+function levStale() { if (lev) $('levStale').hidden = false; }
+const DECISIONS = {eligible: ['Eligible', ''], review: ['Your review', 'warn'], fragile: ['Fragile', 'warn'], thin: ['Thin', 'idle'], popular: ['Not leverage', 'idle'],
+  reject: ['Rejected', 'bad'], unscored: ['Not scored', 'idle'], infeasible: ['No lineup', 'idle']};
+const TYPES = {
+  direct: 'Direct (your call): you said this script sinks the popular player, so he is scored at his floor. That is an assumption to back with football.',
+  conditional: 'Conditional: both sides can score well in the same game. The edge shown leaves the popular player at his baseline. It only becomes direct leverage if the script takes his volume away.',
+  differentiation: 'Differentiation: a less popular path to a big score. Nothing in this script makes the popular build fail.',
+  popular: 'Not leverage: this is already one of the most popular stacks on the slate.'};
+const stateOf = row => row.status === 'ok' ? row.decision : row.status;
+const signed = n => (n > 0 ? '+' : '') + n.toFixed(1);
+const levValid = row => row.ids && usable(row.ids);
+function levCard(title, ids, row, sub) {
+  const f = describe(ids);
+  if (!f) return '';
+  const scores = row.scores || {};
+  const rows = f.line.map((p, i) => {
+    const s = scores[p.id], b = Number(p.projection);
+    const cls = s == null ? '' : s > b + .005 ? 'up' : s < b - .005 ? 'dn' : '';
+    return '<tr><td class="slot">' + SLOTS[i] + '</td><td class="nm">' + (row.core.includes(p.id) ? '<i class="dot full" title="Core of this script"></i>' : '') + esc(p.name) + '</td><td class="muted">' + esc(p.team) +
+      '</td><td class="r">' + b.toFixed(1) + '</td><td class="r ' + cls + '">' + (s == null ? '' : s.toFixed(1)) + '</td></tr>';
+  }).join('');
+  const total = row.scores ? ids.reduce((sum, id) => sum + scores[id], 0) : null;
+  return '<article class="card"><header><span class="n">' + esc(title) + '</span><span class="pts num">' + f.projection.toFixed(1) + (total == null ? '' : '<small>baseline · ' + total.toFixed(1) + ' in this script</small>') +
+    '</span><span></span></header><table><tbody>' + rows + '</tbody></table><div class="shape">' + esc(sub) + ' Salary ' + money(f.salary) + '.</div></article>';
+}
+function ownText(ids, owns) {
+  return ids.map((id, i) => nameOf(id) + ' ' + (owns[i] == null ? 'unknown' : owns[i] + '%')).join(', ');
+}
+function levDetail(row) {
+  const saved = loadPool().filter(item => item.kind !== 'cash');
+  const holding = saved.filter(item => row.core.every(id => item.ids.includes(id))).length;
+  const out = ['<p><b>Wins if:</b> ' + esc(row.story) + '</p>', '<p><b>What breaks it:</b> ' + esc(row.breaks) + '</p>'];
+  if (row.status === 'infeasible') return '<div class="levd">' + out.join('') + '<p><b>No lineup was built:</b> ' + esc(row.why) + '.</p></div>';
+  out.push('<p><b>Leverage type:</b> ' + TYPES[row.type] + '</p>');
+  if (row.status === 'unscored') out.push('<p><b>Not scored:</b> ' + esc(row.why) + '. The lineup below is still the best one built around this script, shown with its baseline cost only.</p>');
+  if (row.fail) out.push('<p><b>Why it did not pass (rule ' + row.fail.rule + '):</b> ' + esc(row.fail.text) + ' Observed ' + esc(String(row.fail.observed)) + '; needed ' + esc(String(row.fail.expected)) + '.</p>');
+  if (row.sinkEdge != null) out.push('<p><b>If the script also sinks ' + esc(row.target.map(nameOf).join(', ')) + ' to his floor:</b> edge ' + signed(row.sinkEdge) + ' (' + signed(row.sinkHalf) + ' at half strength). Use this number only if you can say why this game script takes his work away.</p>');
+  for (const note of row.notes) out.push('<p>' + esc(note) + '</p>');
+  out.push('<p><b>Ownership (each player on his own):</b> core ' + esc(ownText(row.core, row.coreOwn)) + (row.target.length ? '; popular build ' + esc(ownText(row.target, row.targetOwn)) : '') +
+    '. How much of the field holds the whole combination is unknown: that needs field data this site does not have.</p>');
+  out.push('<p><b>Your portfolio:</b> ' + (saved.length ? holding + ' of your ' + saved.length + ' saved tournament lineups already hold this core.' : 'no tournament lineups saved yet.') +
+    (row.variants > 1 ? ' ' + row.variants + ' versions of this script were built' + (row.pick === 'median' ? '; this is the one that gives up the least at baseline.' : row.pick === 'script' ? '; this is the one with the best edge.' : '; this one is best on both edge and baseline.') : '') +
+    (row.proven === false ? ' The search hit its limit, so this is the best lineup found, not proven best.' : '') + '</p>');
+  out.push('<div class="cards">' + levCard('This build', row.ids, row, 'Left number is baseline, right is the score in this script.') +
+    (row.compIds ? levCard('Popular build', row.compIds, row, 'Best-projection lineup holding ' + row.target.map(nameOf).join(' + ') + '.') : '') +
+    levCard('Benchmark', row.benchIds, row, 'Best-projection lineup on the slate under your locks and exclusions.') + '</div>');
+  if (!row.compIds) out.push('<p class="muted">No popular build to compare with (' + esc(row.compWhy) + '), so the edge is measured against the benchmark. Treat it with less confidence.</p>');
+  return '<div class="levd">' + out.join('') + '</div>';
+}
+function levList() {
+  if (!lev) return [];
+  const show = $('levShow').value, sort = $('levSort').value;
+  const list = lev.rows.filter(row => show === 'all' || ['eligible', 'review'].includes(stateOf(row)) || row.kind === 'custom');
+  const order = ['eligible', 'review', 'fragile', 'thin', 'popular', 'reject', 'unscored', 'infeasible'];
+  const value = row => sort === 'cost' ? -(row.cost ?? 999) : sort === 'score' ? row.score ?? -999 : row.edge ?? -999;
+  return list.sort((a, b) => (sort === 'edge' ? order.indexOf(stateOf(a)) - order.indexOf(stateOf(b)) : 0) || value(b) - value(a));
+}
+function renderLeverage() {
+  renderMine();
+  $('levEmpty').hidden = !!lev;
+  $('levBody').hidden = !lev;
+  $('nLeverage').textContent = lev ? lev.rows.filter(row => stateOf(row) === 'eligible').length : '';
+  $('nLeverage').hidden = !lev;
+  if (!lev) return;
+  const tally = state => lev.rows.filter(row => stateOf(row) === state).length;
+  const benchOk = usable(lev.bench.ids);
+  $('levSummary').innerHTML = '<span>Benchmark <b class="num">' + lev.bench.base.toFixed(1) + '</b></span><span><b>' + lev.scenarios + '</b> script versions built</span><span><b>' + tally('eligible') + '</b> eligible</span>' +
+    '<span><b>' + tally('review') + '</b> for your review</span><span><b>' + (lev.rows.length - tally('eligible') - tally('review')) + '</b> did not pass</span>';
+  const saved = new Map(loadPool().filter(item => item.lev).map(item => [lineupKey(item.ids), item.lev.id]));
+  const list = levList();
+  $('levRows').innerHTML = list.map(row => {
+    const [label, tone] = DECISIONS[stateOf(row)];
+    const scored = row.status === 'ok', built = !!row.ids;
+    const isSaved = built && saved.has(lineupKey(row.ids));
+    const head = '<tr class="row" data-id="' + esc(row.id) + '"><td><div class="sid">' + esc(row.id) + '</div><div class="story">' + esc(row.core.map(nameOf).join(' + ')) + '</div></td>' +
+      '<td class="story">' + (row.target.length ? esc(row.target.map(nameOf).join(' + ')) : 'No popular build named') + '<br>' + (built ? row.type : '') + '</td>' +
+      '<td class="r num">' + (built ? row.cost.toFixed(1) : '') + '</td><td class="r num">' + (scored ? row.score.toFixed(1) : '') + '</td><td class="r num">' + (scored ? (row.compScore ?? row.benchScore).toFixed(1) : '') + '</td>' +
+      '<td class="r num ' + (scored ? row.edge > 0 ? 'plus' : 'minus' : '') + '">' + (scored ? signed(row.edge) : '') + '</td><td class="r num">' + (scored ? signed(row.half) : '') + '</td>' +
+      '<td class="nw"><span class="pill ' + tone + '">' + label + '</span></td>' +
+      '<td class="nw">' + (built && levValid(row) ? '<button class="linebtn" type="button" data-save="' + esc(row.id) + '"' + (isSaved ? ' disabled' : '') + '>' + (isSaved ? 'Saved' : 'Save') + '</button>' : '') + '</td></tr>';
+    return head + (levOpen.has(row.id) ? '<tr class="detail"><td colspan="9">' + (benchOk && (!row.ids || levValid(row)) ? levDetail(row) : '<div class="levd"><p>A player in this comparison is no longer usable. Run it again.</p></div>') + '</td></tr>' : '');
+  }).join('') || '<tr><td colspan="9" class="empty">No script passed. Choose "Every script" to see why each one fell short.</td></tr>';
+  $('levSave').disabled = !lev.rows.some(row => stateOf(row) === 'eligible' && levValid(row));
+}
+const levStamp = row => ({id: row.id, story: row.story, type: row.type, core: row.core.map(nameOf), target: row.target.map(nameOf), bench: row.bench, base: row.base, cost: row.cost,
+  score: row.score ?? null, comp: row.compScore ?? row.benchScore ?? null, versus: row.versus, edge: row.edge ?? null, half: row.half ?? null, sink: row.sinkEdge ?? null,
+  decision: DECISIONS[stateOf(row)][0], why: row.fail ? row.fail.text : row.status === 'unscored' ? row.why : ''});
+function levSaveRows(rows) {
+  const result = addToPool(rows.map(row => row.ids), 'gpp', rows.map(levStamp));
+  renderSaved();
+  renderLeverage();
+  toast(result.added ? result.added + ' leverage build' + (result.added > 1 ? 's' : '') + ' saved. They stay saved whatever their projection.' : 'Already saved.');
+}
+$('levRows').addEventListener('click', event => {
+  const save = event.target.closest('[data-save]');
+  if (save) { const row = lev.rows.find(r => r.id === save.dataset.save); if (row && !save.disabled) levSaveRows([row]); return; }
+  const tr = event.target.closest('tr.row');
+  if (!tr) return;
+  if (levOpen.has(tr.dataset.id)) levOpen.delete(tr.dataset.id); else levOpen.add(tr.dataset.id);
+  renderLeverage();
+});
+$('levShow').onchange = renderLeverage;
+$('levSort').onchange = renderLeverage;
+$('levSave').onclick = () => levSaveRows(lev.rows.filter(row => stateOf(row) === 'eligible' && levValid(row)));
+// One review row per candidate (Rule 049.8). Baselines are MODELED from projections; scenario scores are ASSUMED from ceilings and floors.
+function levCsv() {
+  const head = ['Contest group', 'Scenario ID', 'Wins if', 'Core stack', 'Chalk target', 'Leverage type', 'Median benchmark (MODELED)', 'Candidate baseline (MODELED)', 'Baseline cost',
+    'Candidate scenario score (ASSUMED)', 'Comparator scenario score (ASSUMED)', 'Compared with', 'Scenario edge', 'Edge vs benchmark', 'Edge at half strength (sensitivity)', 'Edge if the chalk also falls to its floor',
+    'Ownership evidence (each player alone)', 'Share of field holding the full construction', 'Assumptions', 'What breaks it', 'Decision', 'Failed rule', 'Observed', 'Expected', ...SLOTS, 'IDs in upload order'];
+  const n = v => v == null ? '' : v;
+  const group = $('levField').value === 'flat' ? 'Single entry or flatter payouts' : 'Top-heavy tournament';
+  return [csvLine(head), ...lev.rows.map(row => csvLine([group, row.id, row.story, row.core.map(nameOf).join(' + '), row.target.map(nameOf).join(' + '), row.ids ? row.type : '', row.bench, n(row.base), n(row.cost),
+    n(row.score), row.status === 'ok' ? n(row.compScore ?? row.benchScore) : '', row.ids ? row.versus + ' build' : '', n(row.edge), n(row.edgeBench), n(row.half), n(row.sinkEdge),
+    row.ids ? 'core ' + ownText(row.core, row.coreOwn) + (row.target.length ? '; chalk ' + ownText(row.target, row.targetOwn) : '') : '', 'UNKNOWN (no joint field data)',
+    row.status === 'ok' ? 'Core players at their entered ceilings, every other player at baseline projection, one score per player in both lineups. ' + row.notes.join(' ') : row.why || '',
+    row.breaks, DECISIONS[stateOf(row)][0], row.fail ? row.fail.rule : '', row.fail ? row.fail.observed : '', row.fail ? row.fail.expected : '',
+    ...(row.ids ? row.ids.map(nameOf) : SLOTS.map(() => '')), row.ids ? row.ids.join(' ') : '']))].join('\r\n') + '\r\n';
+}
+$('levCsv').onclick = () => download(levCsv(), 'leverage-review-rows.csv', 'text/csv');
+$('chalkAt').oninput = levStale;
+$('levField').onchange = levStale;
+$('levRun').onclick = () => {
+  if (levRunning) { levRunning.stop(); return; }
+  const status = $('levStatus');
+  const say = (text, kind) => { status.textContent = text; status.className = 'status' + (kind ? ' ' + kind : ''); };
+  const problem = preflight();
+  if (problem) { say(problem, 'bad'); return; }
+  if (!$('chalkAt').checkValidity() || $('chalkAt').value === '') { say('Enter a percentage from 1 to 100.', 'bad'); return; }
+  const done = () => { levRunning = null; $('levRun').textContent = 'Find leverage builds'; };
+  say('Building scripts…');
+  $('levRun').textContent = 'Stop';
+  levRunning = runLeverage({chalkAt: Number($('chalkAt').value), flat: $('levField').value === 'flat', minimum: Number($('minimum').value) || 0, custom: loadScripts(), review: 20},
+    progress => say('Built ' + progress.done + ' of ' + progress.total + ' script versions…'));
+  levRunning.promise.then(data => {
+    done();
+    if (!data.bench) { lev = null; say('No legal lineup fits your locks and exclusions: ' + data.why + '.', 'bad'); renderLeverage(); return; }
+    lev = data;
+    levOpen = new Set();
+    $('levStale').hidden = true;
+    const eligible = data.rows.filter(row => stateOf(row) === 'eligible').length;
+    const unscored = data.rows.filter(row => row.status === 'unscored').length;
+    say('Built ' + data.scenarios + ' script versions and kept ' + data.rows.length + '. ' + eligible + ' eligible.' + (data.hasOwn ? '' : ' No ownership is loaded, so nothing is compared with a popular build; edges are against the benchmark.') +
+      (unscored ? ' ' + unscored + ' could not be scored because a core player has no entered ceiling.' : ''), data.hasOwn && !unscored ? '' : 'warn');
+    renderLeverage();
+  }, () => { done(); say('Stopped.'); });
+};
+
 /* --- saved lineups --- */
 function renderSaved() {
   const list = loadPool();
@@ -1479,7 +2003,7 @@ function renderSaved() {
   $('savedLine').textContent = list.length ? '· ' + (list.length - nCash) + ' tournament, ' + nCash + ' cash' + (stale ? ' · ' + stale + ' no longer usable (a player is out, unprojected or missing)' : '') : '';
   $('clearSaved').disabled = !list.length;
   $('savedRows').innerHTML = rows.map(({item, index, f}) => f ?
-    '<tr><td class="r"><b>' + f.projection.toFixed(1) + '</b></td><td class="sum">' + f.line.map(p => esc(p.name)).join(', ') + '</td><td>' + esc(f.shape) + '</td><td class="r">' + money(f.salary) + '</td><td><span class="kind">' + (item.kind === 'cash' ? 'Cash' : 'Tournament') + '</span></td><td><button class="linebtn" type="button" data-remove="' + index + '">Remove</button></td></tr>' :
+    '<tr><td class="r"><b>' + f.projection.toFixed(1) + '</b></td><td class="sum">' + f.line.map(p => esc(p.name)).join(', ') + '</td><td>' + esc(f.shape) + '</td><td class="r">' + money(f.salary) + '</td><td><span class="kind"' + (item.lev ? ' title="' + esc(item.lev.story) + '"' : '') + '>' + (item.lev ? 'Leverage · ' + esc(item.lev.id) : item.kind === 'cash' ? 'Cash' : 'Tournament') + '</span></td><td><button class="linebtn" type="button" data-remove="' + index + '">Remove</button></td></tr>' :
     '<tr><td class="r muted">n/a</td><td class="sum muted" colspan="4">No longer usable with the current player pool.</td><td><button class="linebtn" type="button" data-remove="' + index + '">Remove</button></td></tr>'
   ).join('') || '<tr><td colspan="6" class="empty">Nothing saved yet. Build lineups and they will collect here.</td></tr>';
 }
@@ -1520,6 +2044,7 @@ function renderAll() {
   renderSlate();
   renderPool();
   renderLineups();
+  renderLeverage();
   renderSaved();
 }
 applyPreset(PRESETS[1]);

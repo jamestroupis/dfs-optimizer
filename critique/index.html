@@ -1030,9 +1030,10 @@ function setKeepCount(n) { try { localStorage.setItem('dfs-optimizer:keep', Stri
 const poolValue = ids => usable(ids) ? describe(ids).projection : -1;
 // Keep only the best `keepCount()` lineups of each type, ranked on today's projections.
 function trimPool(list) {
-  const keep = keepCount(), out = [];
+  // Leverage builds (item.lev) are kept whatever their projection, so a distinct script is never pushed out by higher-projection chalk.
+  const keep = keepCount(), out = list.filter(item => item.lev).slice(-keep);
   for (const kind of ['cash', 'gpp']) {
-    out.push(...list.filter(item => (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
+    out.push(...list.filter(item => !item.lev && (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
       .map(item => ({item, value: poolValue(item.ids)})).sort((a, b) => b.value - a.value).slice(0, keep).map(row => row.item));
   }
   return out;
@@ -1153,6 +1154,16 @@ $('sourceLine').textContent = slate.note || '';
 const cellId = cell => (/\((\d+)\)/.exec(cell || '') || /^(\d+)$/.exec((cell || '').trim()) || [])[1] || '';
 const cellName = cell => (cell || '').replace(/\s*\(.*$/, '').trim();
 const savedLineups = () => loadPool().filter(item => usable(item.ids));
+// Review rows for lineups saved from the Optimizer's Leverage tab (playbook Rule 049.8).
+function leverageSection(items, csv) {
+  const rows = items.filter(c => c.lev);
+  if (!rows.length) return [];
+  const n = v => v == null ? '' : v;
+  return ['**Leverage builds (playbook Rule 049).** These ' + rows.length + ' lineups were each built around one game script before any ranking on projection, then compared with a popular build under that same script. Do not drop them for projecting lower: judge each by Rule 049. "Baseline cost" is the best-projection benchmark minus the lineup, MODELED from projections. Scenario scores are ASSUMED: the script\'s core players at their entered ceilings, every other player at baseline, one score per player in both lineups. They are not odds or a simulation. "Half strength" is the same edge when the script only half happens. How much of the field holds each full construction is UNKNOWN (no joint field data). The numbers are from when the lineup was saved; whether each script is believable football is yours to judge.', '',
+    csv([['Label', 'Scenario ID', 'Wins if', 'Core stack', 'Chalk target', 'Leverage type', 'Median benchmark', 'Lineup baseline', 'Baseline cost', 'Lineup scenario score', 'Comparator scenario score', 'Compared with', 'Scenario edge', 'Edge at half strength', 'Edge if the chalk also falls to its floor', 'Site decision', 'Note'],
+      ...rows.map(c => [c.label, c.lev.id, c.lev.story, (c.lev.core || []).join(' + '), (c.lev.target || []).join(' + '), c.lev.type, n(c.lev.bench), n(c.lev.base), n(c.lev.cost), n(c.lev.score), n(c.lev.comp), (c.lev.versus || '') + ' build', n(c.lev.edge), n(c.lev.half), n(c.lev.sink), c.lev.decision, c.lev.why || ''])]), ''];
+}
+
 const topCount = () => { const n = Number($('topN').value); return n >= 1 && n <= 150 ? Math.floor(n) : 20; };
 
 // FLEX keeps a late swap open when it holds the latest kickoff among players at the FLEX player's position.
@@ -1214,10 +1225,12 @@ function gather() {
   if ($('useSaved').checked) {
     const saved = savedLineups().map(item => ({...item, f: describe(item.ids)})), n = topCount();
     for (const kind of ['cash', 'gpp']) {
-      for (const item of saved.filter(s => (s.kind === 'cash' ? 'cash' : 'gpp') === kind).sort((a, b) => b.f.projection - a.f.projection).slice(0, n)) {
-        const key = item.ids.join(','), built = kind === 'cash' ? 'cash' : 'tournament';
-        if (map.has(key)) { map.get(key).built = built; continue; }
-        const added = {ids: item.ids, names: item.f.line.map(p => p.name), f: item.f, entries: [], built, locked: [], flex: flexFix(item.ids)};
+      const ofKind = saved.filter(s => (s.kind === 'cash' ? 'cash' : 'gpp') === kind).sort((a, b) => b.f.projection - a.f.projection);
+      // Leverage builds are always included: they are judged on their script, not their place in the projection ranking.
+      for (const item of [...ofKind.filter(s => !s.lev).slice(0, n), ...ofKind.filter(s => s.lev)]) {
+        const key = item.ids.join(','), built = kind === 'cash' ? 'cash' : item.lev ? 'leverage ' + item.lev.id : 'tournament';
+        if (map.has(key)) { map.get(key).built = built; map.get(key).lev = item.lev; continue; }
+        const added = {ids: item.ids, names: item.f.line.map(p => p.name), f: item.f, entries: [], built, locked: [], flex: flexFix(item.ids), lev: item.lev};
         map.set(key, added); list.push(added);
       }
     }
@@ -1447,6 +1460,7 @@ function buildDocument() {
     csv([['Label', 'Entered in', 'Entries', 'Built as', 'Proj', 'Floor', 'Ceiling', 'Salary', 'Own sum %', 'Shape', 'Flags', ...SLOTS, 'Locked', 'IDs in slot order'],
       ...list.map(c => [c.label, whereOf(c), c.entries.length || '', c.built, c.f ? c.f.projection.toFixed(1) : '', c.f ? c.f.floor.toFixed(1) : '', c.f ? c.f.ceiling.toFixed(1) : '', c.f ? c.f.salary : '', c.f ? c.f.own.toFixed(0) : '',
         c.f ? c.f.shape : '', c.f ? [...c.f.flags, ...(c.flex ? ['FLEX should hold ' + c.flex.toFlex.name + ' (later kickoff); swap with ' + c.flex.fromFlex.name] : [])].join('; ') : 'Has a player who is not in the pool', ...c.names, c.locked.join('; '), c.ids.join(',')])]), '');
+  out.push(...leverageSection(list, csv));
   out.push('## 6. Exposure before any change', '');
   if (filledEntries.length) {
     const groups = exposureGroups(onDk);
