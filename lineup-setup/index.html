@@ -988,9 +988,10 @@ function setKeepCount(n) { try { localStorage.setItem('dfs-optimizer:keep', Stri
 const poolValue = ids => usable(ids) ? describe(ids).projection : -1;
 // Keep only the best `keepCount()` lineups of each type, ranked on today's projections.
 function trimPool(list) {
-  const keep = keepCount(), out = [];
+  // Leverage builds (item.lev) are kept whatever their projection, so a distinct script is never pushed out by higher-projection chalk.
+  const keep = keepCount(), out = list.filter(item => item.lev).slice(-keep);
   for (const kind of ['cash', 'gpp']) {
-    out.push(...list.filter(item => (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
+    out.push(...list.filter(item => !item.lev && (item.kind === 'cash' ? 'cash' : 'gpp') === kind)
       .map(item => ({item, value: poolValue(item.ids)})).sort((a, b) => b.value - a.value).slice(0, keep).map(row => row.item));
   }
   return out;
@@ -1165,6 +1166,16 @@ function fieldFloor(name, fee) {
   return Math.round(Number(m[1].replace(/,/g, '')) * (m[2].toUpperCase() === 'M' ? 1e6 : 1e3) / fee);
 }
 const savedLineups = () => loadPool().filter(item => usable(item.ids));
+// Review rows for lineups saved from the Optimizer's Leverage tab (playbook Rule 049.8).
+function leverageSection(items, csv) {
+  const rows = items.filter(c => c.lev);
+  if (!rows.length) return [];
+  const n = v => v == null ? '' : v;
+  return ['**Leverage builds (playbook Rule 049).** These ' + rows.length + ' lineups were each built around one game script before any ranking on projection, then compared with a popular build under that same script. Do not drop them for projecting lower: judge each by Rule 049. "Baseline cost" is the best-projection benchmark minus the lineup, MODELED from projections. Scenario scores are ASSUMED: the script\'s core players at their entered ceilings, every other player at baseline, one score per player in both lineups. They are not odds or a simulation. "Half strength" is the same edge when the script only half happens. How much of the field holds each full construction is UNKNOWN (no joint field data). The numbers are from when the lineup was saved; whether each script is believable football is yours to judge.', '',
+    csv([['Label', 'Scenario ID', 'Wins if', 'Core stack', 'Chalk target', 'Leverage type', 'Median benchmark', 'Lineup baseline', 'Baseline cost', 'Lineup scenario score', 'Comparator scenario score', 'Compared with', 'Scenario edge', 'Edge at half strength', 'Edge if the chalk also falls to its floor', 'Site decision', 'Note'],
+      ...rows.map(c => [c.label, c.lev.id, c.lev.story, (c.lev.core || []).join(' + '), (c.lev.target || []).join(' + '), c.lev.type, n(c.lev.bench), n(c.lev.base), n(c.lev.cost), n(c.lev.score), n(c.lev.comp), (c.lev.versus || '') + ' build', n(c.lev.edge), n(c.lev.half), n(c.lev.sink), c.lev.decision, c.lev.why || ''])]), ''];
+}
+
 
 function render() {
   const saved = savedLineups(), all = loadPool().length;
@@ -1383,7 +1394,8 @@ function buildDocument() {
   }
   out.push('## 6. Candidate lineups the owner built', '', saved.length ? 'The owner\'s best lineups from the Optimizer, highest projection first. "Built as" is the mode they were built in. Floor and ceiling are the nine player values added up, not odds. The last column is the nine DraftKings IDs in upload order (QB, RB, RB, WR, WR, WR, TE, FLEX, DST).' : 'None were found. Build lineups from the player pool, checking each one against the roster and salary rules.', '');
   if (saved.length) out.push(csv([['Label', 'Built as', 'Proj', 'Floor', 'Ceiling', 'Salary', 'Own sum %', 'Shape', 'Flags', ...SLOTS, 'IDs in upload order'],
-    ...saved.map(c => [c.label, c.kind === 'cash' ? 'cash' : 'tournament', c.f.projection.toFixed(1), c.f.floor.toFixed(1), c.f.ceiling.toFixed(1), c.f.salary, c.f.own.toFixed(0), c.f.shape, c.f.flags.join('; '), ...c.f.line.map(p => p.name), c.ids.join(',')])]), '');
+    ...saved.map(c => [c.label, c.kind === 'cash' ? 'cash' : c.lev ? 'leverage ' + c.lev.id : 'tournament', c.f.projection.toFixed(1), c.f.floor.toFixed(1), c.f.ceiling.toFixed(1), c.f.salary, c.f.own.toFixed(0), c.f.shape, c.f.flags.join('; '), ...c.f.line.map(p => p.name), c.ids.join(',')])]), '');
+  out.push(...leverageSection(saved, csv));
   const pool = players.filter(p => Number(p.projection) > 0 || p.action).sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || Number(b.projection) - Number(a.projection));
   out.push('## 7. Player pool', '', 'Salaries, IDs, teams and kickoffs are from the owner\'s DraftKings file. Projections and ownership are the site defaults (last updated ' + stamp + ') plus the owner\'s edits, marked EDITED. ' + (slate.note || '') + ' Floor and ceiling marked SET come from the site or the owner; any marked DEFAULT are placeholders at 50% below and above the projection. This is point projections only (playbook model level D).', '',
     csv([['ID', 'Name', 'Pos', 'Team', 'Opp', 'Kickoff', 'Salary', 'Proj', 'Floor', 'Ceiling', 'Range', 'Own %', 'Edited', 'Status', 'Max %'],
