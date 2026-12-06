@@ -310,7 +310,8 @@ table.lev .minus{color:var(--danger);font-weight:700}
         <span class="hint">1 to 150.</span></div>
       <div class="field"><label for="stack">QB stack</label>
         <select id="stack"><option value="0">None</option><option value="1">QB + 1 or more</option><option value="2">QB + 2 or more</option><option value="3">QB + 3 or more</option><option value="4">QB + 4</option></select>
-        <span class="hint">His own receivers and tight ends in the same lineup.</span></div>
+        <span class="hint">His own receivers and tight ends in the same lineup.</span>
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input id="rbMate" type="checkbox"> Count his running back as a partner</label></div>
       <div class="field"><label for="bring">Bring-back</label>
         <select id="bring"><option value="0">None</option><option value="1">At least 1</option><option value="2">At least 2</option><option value="3">At least 3</option></select>
         <span class="hint">Runners or pass catchers from the team facing your quarterback. Use 2 or more for a game stack.</span></div>
@@ -731,7 +732,7 @@ function optimize(players, rules, emit) {
       if (aborted) break;
       const seenQb = prior.get(qb.id) || none;
       if (seenQb.some(index => overlaps[index] >= maxOverlap)) continue;
-      const mates = skill.filter(p => p.team === qb.team && p.pos !== 'RB');
+      const mates = skill.filter(p => p.team === qb.team && (rules.rbMate || p.pos !== 'RB'));
       const opps = skill.filter(p => p.game === qb.game && p.team !== qb.team);
       if (mates.length < rules.stack || opps.length < rules.bring) continue;
       const room = Math.floor((CAP - qb.salary) / UNIT);
@@ -795,7 +796,7 @@ function optimize(players, rules, emit) {
             for (const p of line) {
               if (p.lock) locks++;
               if (p.game !== qb.game) otherGame = true;
-              else if (p.team === qb.team) { if (p.pos === 'WR' || p.pos === 'TE') stacked++; }
+              else if (p.team === qb.team) { if (p.pos === 'WR' || p.pos === 'TE' || (rules.rbMate && p.pos === 'RB')) stacked++; }
               else if (p.pos !== 'DST') back++;
             }
             if (locks < lockCount || !otherGame || stacked < rules.stack || back < rules.bring) return;
@@ -841,7 +842,7 @@ function optimize(players, rules, emit) {
             if (blocked) continue;
             for (const index of seen) overlaps[index]++;
             line.push(player);
-            search(depth + 1, nextSame ? i + 1 : 0, salary + player.salary, key + player.key, lifted + player.key + player.bonus, got + (player.mate && pos !== 'RB' ? 1 : 0), back + (player.opp ? 1 : 0));
+            search(depth + 1, nextSame ? i + 1 : 0, salary + player.salary, key + player.key, lifted + player.key + player.bonus, got + (player.mate && (rules.rbMate || pos !== 'RB') ? 1 : 0), back + (player.opp ? 1 : 0));
             line.pop();
             for (const index of seen) overlaps[index]--;
           }
@@ -1294,6 +1295,7 @@ function describe(ids) {
   if (line.some(p => !p)) return null;
   const qb = line[0];
   const mates = line.filter((p, i) => i > 0 && p.team === qb.team && (p.pos === 'WR' || p.pos === 'TE'));
+  const rbMates = line.filter((p, i) => i > 0 && p.team === qb.team && p.pos === 'RB');
   const backs = line.filter(p => p.game === qb.game && p.team !== qb.team && p.pos !== 'DST');
   const dst = line[8];
   const facing = line.filter(p => p.pos !== 'DST' && p.team === dst.opp);
@@ -1306,12 +1308,12 @@ function describe(ids) {
   if (salary < 48000) flags.push('Under $48,000');
   else if (50000 - salary > 500) flags.push(money(50000 - salary) + ' unused');
   if (facing.length) flags.push('DST faces ' + facing.map(p => p.name).join(', '));
-  const shape = qb.team + ' ' + (mates.length ? 'QB + ' + mates.length : 'QB alone') + (backs.length ? ', ' + backs.length + ' bring-back' + (backs.length > 1 ? 's' : '') + ' (' + qb.opp + ')' : ', no bring-back');
-  return {line, qb, mates, backs, salary, projection, floor, ceiling, own, flags, shape};
+  const shape = qb.team + ' ' + (mates.length ? 'QB + ' + mates.length + (rbMates.length ? ' + RB' : '') : rbMates.length ? 'QB + RB' : 'QB alone') + (backs.length ? ', ' + backs.length + ' bring-back' + (backs.length > 1 ? 's' : '') + ' (' + qb.opp + ')' : ', no bring-back');
+  return {line, qb, mates, rbMates, backs, salary, projection, floor, ceiling, own, flags, shape};
 }
 function lineupRows(f) {
   return f.line.map((p, i) => {
-    const dot = i === 0 || f.mates.includes(p) ? '<i class="dot full" title="QB stack"></i>' : f.backs.includes(p) ? '<i class="dot back" title="Bring-back"></i>' : '';
+    const dot = i === 0 || f.mates.includes(p) || f.rbMates.includes(p) ? '<i class="dot full" title="QB stack"></i>' : f.backs.includes(p) ? '<i class="dot back" title="Bring-back"></i>' : '';
     return '<tr><td class="slot">' + SLOTS[i] + '</td><td class="nm">' + dot + esc(p.name) + '</td><td class="muted">' + esc(p.team) + '</td><td class="r">' + money(p.salary) + '</td><td class="r">' + Number(p.projection).toFixed(1) + '</td></tr>';
   }).join('');
 }
@@ -1480,8 +1482,8 @@ const PRESETS = [
     note: 'Double-ups, 50/50s and head-to-heads. Highest total projection, no stack required, no fading a player for being popular.'},
   {id: 'gpp', name: 'Tournament', stack: 2, bring: 1,
     note: 'Small and mid-size tournaments. Starts from the playbook preference of QB + 2 teammates and a bring-back. That is a preference, not a requirement, so change it when a different story fits.'},
-  {id: 'large', name: 'Large-field tournament', stack: 1, bring: 0,
-    note: 'Millionaire-sized, top-heavy fields. Starts from QB + 1 teammate with no forced bring-back, the playbook\'s starting point for these contests. Add a second teammate or a bring-back when the story earns it. The stack setting counts receivers and tight ends, so for a quarterback with his running back, set QB stack to None and lock the back.'}
+  {id: 'large', name: 'Large-field tournament', stack: 1, bring: 0, rbMate: true,
+    note: 'Millionaire-sized, top-heavy fields. Starts from QB + 1 teammate with no forced bring-back, the playbook\'s starting point for these contests. Add a second teammate or a bring-back when the story earns it. His running back counts as a partner here, for scripts where the back catches passes or scores behind a lead.'}
 ];
 try { await loadSlate('slate.json'); }
 catch { document.querySelector('.shell').outerHTML = '<p class="fatal">This week\'s slate did not load. Refresh the page to try again.</p>'; throw Error('no slate'); }
@@ -1661,6 +1663,7 @@ function applyPreset(next) {
   for (const button of $('presets').children) button.setAttribute('aria-pressed', String(button.dataset.id === next.id));
   $('presetNote').textContent = next.note;
   $('stack').value = next.stack;
+  $('rbMate').checked = !!next.rbMate;
   $('bring').value = next.bring;
   if (next.id === 'cash') $('lean').value = 0;
   if (results.length) $('stale').hidden = false;
@@ -1672,7 +1675,7 @@ $('presets').onclick = event => {
 $('rules').addEventListener('input', () => { if (results.length) $('stale').hidden = false; });
 function getRules() {
   return {
-    count: Number($('count').value), stack: Number($('stack').value), bring: Number($('bring').value),
+    count: Number($('count').value), stack: Number($('stack').value), rbMate: $('rbMate').checked, bring: Number($('bring').value),
     minimum: Number($('minimum').value), differences: Number($('unique').value), exposure: Number($('exposure').value),
     ownershipWeight: Number($('lean').value) / 10
   };
