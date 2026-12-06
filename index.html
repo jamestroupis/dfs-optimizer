@@ -1479,7 +1479,9 @@ const PRESETS = [
   {id: 'cash', name: 'Cash', stack: 0, bring: 0,
     note: 'Double-ups, 50/50s and head-to-heads. Highest total projection, no stack required, no fading a player for being popular.'},
   {id: 'gpp', name: 'Tournament', stack: 2, bring: 1,
-    note: 'Starts from the playbook default of QB + 2 pass catchers and a bring-back. That is a preference, not a requirement, so change it when a different story fits. Ownership matters more as fields get larger and payouts more top-heavy.'}
+    note: 'Small and mid-size tournaments. Starts from the playbook preference of QB + 2 teammates and a bring-back. That is a preference, not a requirement, so change it when a different story fits.'},
+  {id: 'large', name: 'Large-field tournament', stack: 1, bring: 0,
+    note: 'Millionaire-sized, top-heavy fields. Starts from QB + 1 teammate with no forced bring-back, the playbook\'s starting point for these contests. Add a second teammate or a bring-back when the story earns it. The stack setting counts receivers and tight ends, so for a quarterback with his running back, set QB stack to None and lock the back.'}
 ];
 try { await loadSlate('slate.json'); }
 catch { document.querySelector('.shell').outerHTML = '<p class="fatal">This week\'s slate did not load. Refresh the page to try again.</p>'; throw Error('no slate'); }

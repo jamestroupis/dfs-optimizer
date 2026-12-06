@@ -1274,7 +1274,7 @@ const REBUILD_BRIEF = [
   'Build for each contest. In cash, prioritize full-lineup projection and reliable opportunity. In smaller tournaments, preserve strong projection and differentiate where you have a football reason. In large, top-heavy tournaments, build around several distinct, plausible outcomes that can produce slate-winning scores. In qualifiers, use the actual advancement rules when available. Give the most consequential entries their own recommendations.',
   'Show me why each proposed tournament lineup can win. Give each distinct build a short "Wins if..." explanation. Name the game outcome, which players benefit together, and which popular outcome it can beat. If you give up projected points, show how many and explain what the trade buys. Group lineups that share a game story, then explain what each variation adds. Use ceiling estimates as inputs and disclose the limits of the model.',
   'Show me the portfolio before and after. Report player, player-pair, and QB/game-stack exposure by contest group. Include counts, percentages, and dollars exposed for the biggest bets. Start with the players I flag and surface any larger concentration you find. Show how many lineups fade each player I\'m worried about and how many fade both, with examples of how those lineups can win. Explain any concentration you keep deliberately.',
-  'Return lineups I can review and use. Give me a lineup-to-entry map, full rosters, salary and projection, and a DraftKings CSV containing every entry you propose changing. Use the actual entry IDs and contest details. Validate roster eligibility, salary, duplicate lineups within each tournament, and FLEX placement for late swap. Flag any player availability or contest details you couldn\'t verify.'
+  'Return lineups I can review and use. Give me a lineup-to-entry map, full rosters, salary and projection, and a DraftKings CSV containing every entry you propose changing. Use the actual entry IDs and contest details. Validate roster eligibility, salary, duplicate lineups within each tournament, and FLEX placement for late swap. Flag any contest details you couldn\'t verify.'
 ];
 
 function buildDocument() {
@@ -1294,7 +1294,7 @@ function buildDocument() {
   const labelOf = new Map();
   for (const item of current) for (const entry of item.entries) labelOf.set(entry.id, item.label);
   const statusOf = entry => !hasLineup(entry) ? 'EMPTY' : mode === 'fill' ? 'KEEP' : mode === 'audit' ? 'CURRENT' : isProtected(entry) ? 'PROTECTED' : 'REVIEW';
-  const stamp = slate.updated ? new Date(slate.updated).toISOString().slice(0, 16).replace('T', ' ') + ' UTC by ' + (slate.by || 'jamestroupis') : slate.source === 'sheet' ? 'time not recorded, by ' + (slate.by || 'jamestroupis') : 'unknown';
+  const stamp = slate.updated ? new Date(slate.updated).toISOString().slice(0, 16).replace('T', ' ') + ' UTC by ' + (slate.by || 'jamestroupis') : slate.source === 'sheet' ? 'read live from the projections sheet when this document was made, by ' + (slate.by || 'jamestroupis') : 'unknown';
   const notes = $('notes').value.trim();
   const csv = rows => '```csv\n' + rows.map(csvLine).join('\n') + '\n```';
   const upload = ['```csv', 'Entry ID,Contest Name,Contest ID,Entry Fee,QB,RB,RB,WR,WR,WR,TE,FLEX,DST', '```'];
@@ -1306,11 +1306,12 @@ function buildDocument() {
     'You are working on DraftKings NFL Classic lineups for the person who gave you this document. It holds everything you need: their directions, the playbook to follow, their contests and entries, the lineups on DraftKings now, the candidate lineups they built, and the player pool.', '');
   const shared = [
     '- Copy each Entry ID, Contest Name, Contest ID and Entry Fee exactly from section 4. Never invent an entry.',
-    '- Use only players in section 7, never one marked OUT. Treat LOCK and Max % as the owner\'s instructions.',
+    '- Use only players in section 7. A player whose Status is OUT is excluded from every new lineup. Every other player listed has a positive projection and is eligible, whatever his injury designation. Treat LOCK and Max % as the owner\'s instructions.',
     '- If a lineup on DraftKings shows a player marked LOCKED (section 5), that game has started and the player cannot be changed: keep that player in the same slot, build the rest around them, and say which entries this affected.',
-    '- Use nothing from memory about this week: no injuries, depth charts, weather or ownership unless you looked it up in this session and say where. If you cannot check news, say so, and do not give a clean GO.',
+    '- Research is off. Use only this document and anything the owner attaches or writes in section 2. The projections already reflect injuries, expected workload, weather, matchups and betting markets, so use them as given. Do not look up news, injuries, weather, odds, depth charts or ownership, and do not use memory about this week. Do not remove or downgrade a player for a Questionable or Doubtful tag or for weather. The one exception is a topic the owner asks you to research, in section 2 or in their message. Missing optional context does not call for research and does not block a valid file.',
     '- Do not do arithmetic from memory; use the numbers here, and a code tool if you have one. Do not give cash odds or win odds; nothing here supports them.',
     '- Report total entry fees as given ($' + fees.toFixed(2) + ' across ' + entries.length + ' entries). Do not suggest adding entries or chasing losses. Never say the lineups were uploaded; you cannot know that.'];
+  const VERDICT = 'Verdict: GO means the file passes those checks on the data in this document. GO WITH WARNINGS means the file is valid but has a material limitation that you name. NO-GO means the file is invalid or essential data is missing. Research being off, or optional context being absent, is not a warning. GO does not claim that anyone checked who is active or that anything was uploaded.';
   const newLineup = 'check it yourself: 1 QB, 2 RB, 3 WR, 1 TE, 1 FLEX (RB, WR or TE), 1 DST, nine different players from at least two games, total salary at or under $50,000, latest kickoff in FLEX where the roster allows.';
   if (mode === 'rebuild') {
     out.push('**The owner\'s request, in their words:**', '', ...REBUILD_BRIEF.flatMap(p => [p, '']),
@@ -1322,18 +1323,21 @@ function buildDocument() {
       '- "Players I flag" and "players I\'m worried about" are the players named in section 2, plus any marked LOCK, OUT or with a Max % in section 7. If section 2 names none, say so and lead with the largest concentrations you find.',
       '- The directions in section 2 come first. Where they conflict with a default in the playbook, follow the directions and say that you did.',
       '- The "before" exposure is already computed in section 5. Compute "after" the same way, with a code tool: entries holding the player, divided by filled entries in the group; dollars are the entry fees of those entries.',
+      '- Where the request above asks for more detail than "Your answer" lays out, follow "Your answer": put the detail in the files and keep the written part short, unless section 2 asks for the full tables.',
       '',
-      '**Your answer must include, in this order:**',
-      '1. Lineup-to-entry map: one CSV code block with a row for every entry (all ' + entries.length + '), columns Entry ID, Contest Name, Contest ID, Entry Fee, Action, Old lineup, New lineup. Action is RETAIN, REPLACE, FILL or PROTECTED. Use the labels from this document (C for lineups on DraftKings now, L for candidates) and N1, N2 and so on for lineups you build.',
-      '2. Full rosters: every distinct lineup in the proposed portfolio, with its label, the nine players in slot order, salary and projection.',
-      '3. Why it can win: tournament lineups grouped by game story, a "Wins if..." line for each distinct build, and what each variation adds. Where you gave up projected points, how many and what the trade bought.',
-      '4. Before and after exposure by contest group: players, player pairs and QB/game stacks, with counts, percentages and dollars, starting with the flagged players. For each flagged player, how many lineups fade them, how many fade all of them, and an example of how such a lineup wins.',
-      '5. The DraftKings upload file: one CSV code block in exactly this format, with a row for every entry whose Action is REPLACE or FILL and no other entries, using DraftKings player IDs (numbers only) in the nine player columns:',
+      '**Your answer, in this order. Keep the written part short; the files carry the detail.**',
+      '1. Summary, about 300 words: your verdict; the cash lineup with its salary, projection and main drawback or closest alternative; the biggest paid decisions (the entries with the largest fees), each with its lineup, a "Wins if..." line and any projected points given up; the five largest player or game concentrations after your changes, with entries, percentages and dollars, set against section 5, starting with any flagged player; and any material validation issue.',
+      '2. The DraftKings upload file. Attach it as a .csv file if you can; otherwise give one CSV code block. Exactly this format, with a row for every entry whose Action is REPLACE or FILL and no other entries, using DraftKings player IDs (numbers only) in the nine player columns:',
       '', ...upload, '',
-      '6. What you could not verify (player availability, contest details), your validation results, and a verdict of GO, GO WITH WARNINGS or NO-GO.',
+      '3. The lineup-to-entry map, as a second .csv file or CSV code block, with a row for every entry (all ' + entries.length + '): columns Entry ID, Contest Name, Contest ID, Entry Fee, Action, Old lineup, New lineup. Action is RETAIN, REPLACE, FILL or PROTECTED. Use the labels from this document (C for lineups on DraftKings now, L for candidates) and N1, N2 and so on for lineups you build.',
+      '4. The roster list: every distinct lineup in the proposed portfolio with its label, the nine players in slot order, salary, projection and how many entries use it. Group tournament lineups that share a game story and give each one a "Wins if..." line.',
+      '5. Validation: read the upload file back, then say in one line what you checked (entry count, IDs, contest details, salary, slots, eligibility, locked players, repeated lineups within a contest, latest kickoff in FLEX) and list anything that failed.',
+      '',
+      VERDICT,
+      'Give full exposure tables, comparison tables or logs only if section 2 asks for them.',
       '',
       '**Rules you may not break:**', ...shared.slice(0, 1),
-      '- Give every entry a row in the lineup-to-entry map. Do not stop early or write "and so on". Continue in a second CSV block if needed, then state how many rows you returned in the map and in the upload file.',
+      '- Give every entry a row in the lineup-to-entry map. Do not stop early, summarize rows or write "and so on". Continue in a second CSV block if needed, then state how many rows are in the map and in the upload file.',
       '- When you use a lineup from section 5 or 6, copy its IDs in the slot order shown. When you build a new one, ' + newLineup,
       '- Do not repeat a lineup inside the same tournament contest.', ...shared.slice(1), '');
   } else if (mode === 'audit') {
@@ -1344,7 +1348,7 @@ function buildDocument() {
       '3. Fit to contest: whether each cash entry holds a cash-style lineup, and whether tournament lineups suit the size and payout shape of their contests as far as the contest names show.',
       '4. Problems: duplicate lineups inside a tournament, salary left unused, FLEX not holding the latest kickoff, players marked OUT, and anything that breaks the playbook.',
       '5. The entries most worth rebuilding, in order, and why. Stop there.',
-      '6. What you could not verify.',
+      '6. Any contest detail this document does not contain that limits a conclusion.',
       '',
       '**Rules you may not break:**', ...shared.slice(0, 1),
       '- The lineups on DraftKings have not been checked or optimized. Do not assume they are good.',
@@ -1354,7 +1358,8 @@ function buildDocument() {
       '**Your answer must be:**',
       '1. One CSV code block in exactly this format, one row per EMPTY entry, with DraftKings player IDs (numbers only) in the nine player columns:',
       '', ...upload, '',
-      '2. Then a short report: which lineup label went to which contests and why, a "Wins if:" line for each distinct tournament lineup, the share of tournament entries for your ten most-used players (counting KEEP entries), what you could not verify, and a verdict of GO, GO WITH WARNINGS or NO-GO.',
+      '2. Then a short report: which lineup label went to which contests and why, a "Wins if:" line for each distinct tournament lineup, the share of tournament entries for your ten most-used players (counting KEEP entries), any material limitation, and a verdict of GO, GO WITH WARNINGS or NO-GO.',
+      '', VERDICT,
       '',
       '**Rules you may not break:**', shared[0] + ' Leave KEEP entries out of the upload file.',
       '- Give a row for every EMPTY entry (' + empty + ' of them). Do not stop early or write "and so on". Continue in a second CSV block if needed, then state how many rows you returned.',
@@ -1363,7 +1368,7 @@ function buildDocument() {
       ...shared.slice(1), '');
   }
   out.push('## 2. Directions from the owner', '', notes ? 'These come first. Any player named here is a flagged player.\n\n' + notes : 'None given.', '');
-  out.push('## 3. Playbook', '', playbook ? 'This playbook governs your choices. Where it asks for inputs this document does not contain, say so and fall back as it directs.\n\n' + playbook : 'No playbook is included. If the owner attaches one, it governs.', '');
+  out.push('## 3. Playbook', '', playbook ? 'This playbook governs your choices. Research mode is OFF (its Rule 000). Where it mentions inputs this document does not contain, skip them as it directs.\n\n' + playbook : 'No playbook is included. If the owner attaches one, it governs.', '');
   const legend = {
     rebuild: 'EMPTY needs a lineup. REVIEW holds a lineup on DraftKings that is open to replacement. PROTECTED holds a lineup the owner wants left alone.',
     fill: 'EMPTY needs a lineup. KEEP already has one on DraftKings; leave it alone.',
@@ -1397,7 +1402,7 @@ function buildDocument() {
     ...saved.map(c => [c.label, c.kind === 'cash' ? 'cash' : c.lev ? 'leverage ' + c.lev.id : 'tournament', c.f.projection.toFixed(1), c.f.floor.toFixed(1), c.f.ceiling.toFixed(1), c.f.salary, c.f.own.toFixed(0), c.f.shape, c.f.flags.join('; '), ...c.f.line.map(p => p.name), c.ids.join(',')])]), '');
   out.push(...leverageSection(saved, csv));
   const pool = players.filter(p => Number(p.projection) > 0 || p.action).sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || Number(b.projection) - Number(a.projection));
-  out.push('## 7. Player pool', '', 'Salaries, IDs, teams and kickoffs are from the owner\'s DraftKings file. Projections and ownership are the site defaults (last updated ' + stamp + ') plus the owner\'s edits, marked EDITED. ' + (slate.note || '') + ' Floor and ceiling marked SET come from the site or the owner; any marked DEFAULT are placeholders at 50% below and above the projection. This is point projections only (playbook model level D).', '',
+  out.push('## 7. Player pool', '', 'Salaries, IDs, teams and kickoffs are from the owner\'s DraftKings file. Projections and ownership are the site defaults (last updated ' + stamp + ') plus the owner\'s edits, marked EDITED. They are the working projections and already reflect injuries, expected workload, weather and matchups. Players projected at zero are left out of this table. Status shows only the owner\'s LOCK and OUT settings; blank means no flag was supplied. ' + (slate.note || '') + ' Floor and ceiling marked SET come from the site or the owner; any marked DEFAULT are placeholders at 50% below and above the projection. This is point projections only (playbook model level D).', '',
     csv([['ID', 'Name', 'Pos', 'Team', 'Opp', 'Kickoff', 'Salary', 'Proj', 'Floor', 'Ceiling', 'Range', 'Own %', 'Edited', 'Status', 'Max %'],
       ...pool.map(p => { const b = base.get(p.id); return [p.id, p.name, p.pos, p.team, (p.home ? 'vs ' : '@ ') + p.opp, p.when, p.salary, p.projection, floorOf(p), ceilOf(p), p.floor != null || p.ceiling != null ? 'SET' : 'DEFAULT', p.ownership ?? '',
         b && isEdited(p, b) ? 'EDITED' : '', p.action === 'lock' ? 'LOCK' : p.action === 'out' ? 'OUT' : '', p.cap ?? '']; })]), '');

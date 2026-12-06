@@ -423,7 +423,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px 1
     <dt>Is it free?</dt><dd>Yes. No signup, no ads and nothing to buy. You only need an AI chat that accepts a file.</dd>
     <dt>Does the site see my screenshot?</dt><dd>No. If you add it here, your own browser reads the player names from it on your device. The picture is never sent to this site, and only the nine player names go into your file.</dd>
     <dt>Which slates does it cover?</dt><dd>The DraftKings NFL slate named at the top of this page. A lineup from a different slate cannot be rated, because the players and salaries would not match.</dd>
-    <dt>Will it make me win?</dt><dd>No one can promise that. It is a second opinion built on point projections, ownership estimates and a playbook. It does not know win odds and it can be wrong, so check injuries and contest rules yourself before lock.</dd>
+    <dt>Will it make me win?</dt><dd>No one can promise that. It is a second opinion built on point projections, ownership estimates and a playbook. It does not know win odds and it can be wrong, so check the inactive list and contest rules yourself before lock.</dd>
   </dl>
 </section>
 <div class="toast" id="toast" role="status"></div>
@@ -1473,7 +1473,7 @@ function buildDocument(bench) {
   const base = new Map(baseline.map(p => [p.id, p]));
   const notes = $('notes').value.trim(), mine = lineupFacts(), have = mine.complete, partial = !have && mine.list.length > 0;
   const cash = kind === 'cash';
-  const stamp = slate.updated ? new Date(slate.updated).toISOString().slice(0, 16).replace('T', ' ') + ' UTC by ' + (slate.by || 'jamestroupis') : slate.source === 'sheet' ? 'time not recorded, by ' + (slate.by || 'jamestroupis') : 'unknown';
+  const stamp = slate.updated ? new Date(slate.updated).toISOString().slice(0, 16).replace('T', ' ') + ' UTC by ' + (slate.by || 'jamestroupis') : slate.source === 'sheet' ? 'read live from the projections sheet when this document was made, by ' + (slate.by || 'jamestroupis') : 'unknown';
   const csv = rows => '```csv\n' + rows.map(csvLine).join('\n') + '\n```';
   const top = bench[0];
   const out = [];
@@ -1495,7 +1495,7 @@ function buildDocument(bench) {
       '4. Check the lineup is legal: 1 QB, 2 RB, 3 WR, 1 TE, 1 FLEX (RB, WR or TE), 1 DST, nine different players from at least two games, total salary at or under $50,000. If it is not legal or not complete, say so first; that is the most important finding.'
     ]),
     '5. Judge it for the contest in section 2, against the benchmark lineups in section 4, using the playbook in section 6 and your own knowledge of football and contest strategy.',
-    '6. For anything specific to this week (injuries, inactives, weather, late news), look it up in this session if you can and say where you found it. Do not rely on memory, which may be out of date. This document has no injury data.', '',
+    '6. Research is off: use only this document and anything the player attaches or writes to you. The projections already reflect injuries, expected workload, weather, matchups and betting markets, so use them as given. Do not look up news, injuries, weather, odds, depth charts or ownership, do not use memory about this week, and do not downgrade or remove a player for a Questionable or Doubtful tag or for weather. Look something up only if the player asks you to.', '',
     '**Your answer, in exactly this shape. About 180 words in total.**', '',
     (have ? '**Your lineup:** the nine players on one line in slot order, then total salary and total projection, as given in section 3.'
       : '**Your lineup:** the nine players as you read them, on one line in slot order, then total salary and total projection. This lets the player catch a misread name.'), '',
@@ -1515,7 +1515,7 @@ function buildDocument(bench) {
         : 'If a swap leaves two or more pass catchers from one team without their quarterback, say in that line why that concentration fits this contest and why the quarterback is not the better way to pay for that outcome.'), '',
     '**Keep:** one line on the best thing about this lineup.', '',
     (cash ? '' : '**Wins if:** one sentence on what has to happen on the field for this lineup to finish first.\n'),
-    '**Check before lock:** one or two bullets on what the player must confirm themselves, such as a player\'s injury status.', '',
+    '**Check before lock:** one or two bullets on what the player must confirm themselves, such as the inactive list before kickoff.', '',
     'End with exactly this line: *Want the reasoning behind any of this, or a rebuilt lineup? Just ask.*', '',
     '**How to write it:**',
     '- Make the call. Do not answer "consider" or "it depends". If something is unknown, make your best call and mark it "(provisional: reason)".',
@@ -1557,7 +1557,7 @@ function buildDocument(bench) {
   const edited = pool.some(p => { const b = base.get(p.id); return b && isEdited(p, b); });
   out.push('## 5. Player pool', '',
     'Salaries, teams and kickoffs are from DraftKings. Projections and ownership are the site\'s numbers (last updated ' + stamp + ')' + (edited ? ', plus the player\'s own edits, marked EDITED' : '') + '. ' + (slate.note || '') +
-    ' Only players with a projection are listed; a player missing from this table is projected for nothing or is out. There is no injury data here.', '',
+    ' Only players with a projection are listed; a player missing from this table is projected for nothing or is out. The projections already reflect injuries, expected workload, weather and matchups, so every player listed is eligible.', '',
     csv([['Name', 'Pos', 'Team', 'Opp', 'Game', 'Kickoff', 'Salary', 'Proj', 'Floor', 'Ceiling', 'Own %', ...(edited ? ['Edited'] : [])],
       ...pool.map(p => { const b = base.get(p.id); return [p.name, p.pos, p.team, (p.home ? 'vs ' : '@ ') + p.opp, p.game, p.when, p.salary, p.projection, floorOf(p), ceilOf(p), p.ownership ?? '', ...(edited ? [b && isEdited(p, b) ? 'EDITED' : ''] : [])]; })]), '');
   out.push('## 6. Playbook', '', playbook ? 'Background for you on how to judge a lineup for its contest. Use the ' + (cash ? 'cash' : 'tournament') + ' parts. It is written for building whole portfolios, so ignore its output formats; section 1 of this document sets the format. Do not quote it or its rule numbers to the player.\n\n' + playbook : 'No playbook is included.', '');
